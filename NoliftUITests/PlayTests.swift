@@ -49,8 +49,9 @@ final class PlayTests: XCTestCase {
         app.buttons["send"].tap()
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 15), "共有メニューが出ない")
-        sleep(1)
+        sleep(6)
         photo("4-share")
+        XCTAssertTrue(sheet.frame.height > 200 && sheet.frame.minY < app.frame.maxY - 200, "共有メニューが画面に出ていない: \(sheet.frame)")
     }
 
     func testGuessFriendLineAndDrawBack() {

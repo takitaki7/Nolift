@@ -47,6 +47,13 @@ struct RootView: View {
             .id(game.screen)
             .transition(.opacity)
         }
+        // スクロールした中身が、時計や電池の表示に重ならないようにする
+        .overlay(alignment: .top) {
+            GeometryReader { geometry in
+                Color.black.frame(height: geometry.safeAreaInsets.top).ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+        }
         .foregroundStyle(.white)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: game.screen)
     }

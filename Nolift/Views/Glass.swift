@@ -12,7 +12,11 @@ private struct Glass<S: Shape>: ViewModifier {
             if prominent {
                 content.glassEffect(interactive ? .regular.tint(.white).interactive() : .regular.tint(.white), in: shape)
             } else {
-                content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                // 真っ黒の上では透けるものがないので、面の映りこみとふちの光を足す
+                content
+                    .background(shape.fill(sheen))
+                    .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                    .overlay(shape.stroke(rim, lineWidth: 1).allowsHitTesting(false))
             }
         } else {
             fallback(content)
@@ -26,10 +30,18 @@ private struct Glass<S: Shape>: ViewModifier {
         content
             .background(shape.fill(prominent
                 ? LinearGradient(colors: [.white, .white.opacity(0.84)], startPoint: .top, endPoint: .bottom)
-                : LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(shape.stroke(
-                LinearGradient(colors: [.white.opacity(0.8), .white.opacity(0.12), .white.opacity(0.45)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                : sheen))
+            .overlay(shape.stroke(rim, lineWidth: 1).allowsHitTesting(false))
+    }
+
+    private var sheen: LinearGradient {
+        LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.05), .white.opacity(0.12)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    private var rim: LinearGradient {
+        LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.14), .white.opacity(0.1), .white.opacity(0.5)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
