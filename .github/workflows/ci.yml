@@ -48,3 +48,27 @@ jobs:
           path: |
             shots
             build.log
+  # 画面写真とテスト結果を ci-shots ブランチに置く（main に入ったときだけ）
+  screenshots:
+    needs: test
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: result
+          path: out
+      - name: Push to ci-shots
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          grep -E "Test Case|Executed|error:|TEST SUCC|TEST FAIL|BUILD FAIL|warning: " build.log | sort -u > summary.txt || true
+          rm -f build.log
+          git init -q -b ci-shots
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots for $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" ci-shots
