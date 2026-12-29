@@ -1,0 +1,12 @@
+.DS_Store
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+xcuserdata/
+*.ipa
+*.p8
+*.p12
+*.mobileprovision
+Nolift/Info.plist
+Nolift/Nolift.entitlements
