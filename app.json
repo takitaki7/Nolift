@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Nolift",
+    "slug": "nolift",
+    "version": "1.0.0",
+    "platforms": ["ios"],
+    "ios": {
+      "bundleIdentifier": "app.nolift.ios",
+      "associatedDomains": ["applinks:nolift.pages.dev"],
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    }
+  }
+}

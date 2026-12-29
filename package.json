@@ -1,0 +1,9 @@
+{
+  "name": "nolift-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Expo (EAS Build) でSwiftのアプリをビルドするためだけのファイル",
+  "dependencies": {
+    "expo": "58.1.5"
+  }
+}

@@ -34,11 +34,17 @@ enum Words {
     /// きょうのお題。Web版と同じ日に同じものが出る。
     static func daily(on date: Date = Date(), calendar: Calendar = .current) -> Int {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
+        if let word = newYear[(c.month ?? 0) * 100 + (c.day ?? 0)], let index = all.firstIndex(where: { $0.ja == word }) {
+            return index
+        }
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let midnight = utc.date(from: DateComponents(year: c.year, month: c.month, day: c.day)) ?? date
         return Int((midnight.timeIntervalSince1970 / 86_400).rounded(.down)) * 37 % all.count
     }
+
+    /// 大みそかから7日までは、きょうのお題がお正月になる（月×100+日）。
+    private static let newYear = [1231: "カウントダウン", 101: "はつひので", 102: "はつゆめ", 103: "おみくじ", 104: "たこあげ", 105: "ししまい", 106: "かがみもち", 107: "こま"]
 
     static func choices(excluding seen: [Int]) -> [Int] {
         let today = daily()

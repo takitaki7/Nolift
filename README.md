@@ -10,7 +10,20 @@
 
 `main` に入るたびにクラウドのMacで動きます。Web版との互換、壊れたリンク、描く→送る→当てる→返すの通し操作を確かめ、各画面の写真を成果物 `result` に残します。
 
-## TestFlightに送る（TestFlight）
+## TestFlightに送る（Expo）
+
+Macがなくても、WindowsのPowerShellから送れます。
+
+```
+npm ci
+npx eas-cli@latest login
+npx eas-cli@latest init
+npx eas-cli@latest build -p ios --profile production --auto-submit
+```
+
+手順は `.eas/build/nolift.yml`。React Nativeは使わず、Swiftのままビルドします。CIの `expo` で、署名の直前までを毎回確かめます。
+
+## TestFlightに送る（GitHub Actions）
 
 Actions → TestFlight → Run workflow。次のSecretsが必要です。
 

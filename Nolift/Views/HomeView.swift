@@ -53,6 +53,10 @@ struct HomeView: View {
                     }
                 }
                 if !game.store.records.isEmpty { Album() }
+                Link(t.privacy, destination: URL(string: "https://nolift.pages.dev/privacy")!)
+                    .font(.footnote).foregroundStyle(Color(white: 0.79))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("privacy")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)

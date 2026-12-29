@@ -2,7 +2,7 @@
 *.xcodeproj/
 *.xcworkspace/
 DerivedData/
-build/
+/build/
 xcuserdata/
 *.ipa
 *.p8
@@ -10,3 +10,9 @@ xcuserdata/
 *.mobileprovision
 Nolift/Info.plist
 Nolift/Nolift.entitlements
+
+# Expo
+node_modules/
+.expo/
+/ios/
+*.tar.gz

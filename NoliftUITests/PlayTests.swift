@@ -38,6 +38,7 @@ final class PlayTests: XCTestCase {
         XCTAssertTrue(app.buttons["start"].waitForExistence(timeout: 20))
         sleep(3)
         photo("1-home")
+        XCTAssertTrue(element(app, "privacy").exists, "プライバシーへのリンクがない")
         app.buttons["start"].tap()
         XCTAssertTrue(app.buttons["word3"].waitForExistence(timeout: 5))
         photo("2-pick")

@@ -48,6 +48,28 @@ jobs:
           path: |
             shots
             build.log
+  # Expo（EAS Build）と同じ手順で、署名の直前まで通るか確かめる
+  expo:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: brew install xcodegen
+      - run: sh tools/ios-folder.sh
+      - run: node tools/eas-dry-run.mjs
+      - name: Archive without signing
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild archive -project Nolift.xcodeproj -scheme Nolift -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Nolift.xcarchive" CODE_SIGNING_ALLOWED=NO | tail -5
+          P="$RUNNER_TEMP/Nolift.xcarchive/Products/Applications/Nolift.app/Info.plist"
+          test "$(plutil -extract CFBundleVersion raw "$P")" = 7
+          test "$(plutil -extract CFBundleIdentifier raw "$P")" = app.nolift.ios
   # 画面写真とテスト結果を ci-shots ブランチに置く（main に入ったときだけ）
   screenshots:
     needs: test

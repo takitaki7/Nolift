@@ -24,11 +24,17 @@ enum Words {
     /// きょうのお題。Web版と同じ日に同じものが出る。
     static func daily(on date: Date = Date(), calendar: Calendar = .current) -> Int {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
+        if let word = newYear[(c.month ?? 0) * 100 + (c.day ?? 0)], let index = all.firstIndex(where: { $0.ja == word }) {
+            return index
+        }
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let midnight = utc.date(from: DateComponents(year: c.year, month: c.month, day: c.day)) ?? date
         return Int((midnight.timeIntervalSince1970 / 86_400).rounded(.down)) * 37 % all.count
     }
+
+    /// 大みそかから7日までは、きょうのお題がお正月になる（月×100+日）。
+    private static let newYear = [1231: "カウントダウン", 101: "はつひので", 102: "はつゆめ", 103: "おみくじ", 104: "たこあげ", 105: "ししまい", 106: "かがみもち", 107: "こま"]
 
     static func choices(excluding seen: [Int]) -> [Int] {
         let today = daily()
@@ -101,6 +107,8 @@ enum Words {
     パスポート:PASSPORT:2 ざんぎょう:OVERTIME:2 バイト:JOB:2 めんせつ:INTERVIEW:2 せいふく:UNIFORM:2 ぶかつ:CLUB:2 じゅぎょう:CLASS:2 じゃんけん:JANKEN:2
     おにごっこ:TAG:2 なわとび:JUMPROPE:2 さかだち:HANDSTAND:2 ジャンプ:JUMP:2 マラソン:MARATHON:2 すもう:SUMO:2 からて:KARATE:2 ヨガ:YOGA:2
     おとしあな:TRAP:2 どろぼう:THIEF:2 けいさつ:POLICE:2 たんてい:DETECTIVE:2 いたずら:PRANK:2 びっくり:SURPRISE:2 ゆうやけ:SUNSET:2 オーロラ:AURORA:2
-    のろい:CURSE:2 うんめい:FATE:2 ラッキー:LUCKY:2 おかねもち:RICH:2
+    のろい:CURSE:2 うんめい:FATE:2 ラッキー:LUCKY:2 おかねもち:RICH:2 はつひので:SUNRISE:0 かがみもち:MOCHI:0 かどまつ:KADOMATSU:0 たこあげ:KITE:0
+    おみくじ:FORTUNE:0 こま:TOP:0 おせち:OSECHI:1 おぞうに:OZONI:1 ししまい:LIONDANCE:1 かるた:KARUTA:1 じょやのかね:BELL:1 カウントダウン:COUNTDOWN:2
+    はつもうで:SHRINE:2
     """
 }

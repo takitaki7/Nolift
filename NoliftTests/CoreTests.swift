@@ -76,9 +76,9 @@ final class CoreTests: XCTestCase {
     // MARK: お題とタイル
 
     func testWords() {
-        XCTAssertEqual(Words.all.count, 364)
-        XCTAssertEqual(Set(Words.all.map(\.ja)).count, 364)
-        XCTAssertEqual(Set(Words.all.map(\.en)).count, 364)
+        XCTAssertEqual(Words.all.count, 377)
+        XCTAssertEqual(Set(Words.all.map(\.ja)).count, 377)
+        XCTAssertEqual(Set(Words.all.map(\.en)).count, 377)
         for level in 0...2 { XCTAssertGreaterThan(Words.all.filter { $0.level == level }.count, 50) }
     }
 
@@ -99,9 +99,15 @@ final class CoreTests: XCTestCase {
     func testDailyWordMatchesTheWebVersion() {
         var tokyo = Calendar(identifier: .gregorian)
         tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        // Web版：floor(UTC(年,月,日) / 1日) * 37 % 364
-        let date = tokyo.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 0, minute: 5))!
-        XCTAssertEqual(Words.daily(on: date, calendar: tokyo), 20_819 * 37 % 364)
+        // Web版：floor(UTC(年,月,日) / 1日) * 37 % 377
+        let date = tokyo.date(from: DateComponents(year: 2027, month: 1, day: 8, hour: 0, minute: 5))!
+        XCTAssertEqual(Words.daily(on: date, calendar: tokyo), 20_826 * 37 % 377)
+        let newYear = [(12, 31, "カウントダウン"), (1, 1, "はつひので"), (1, 2, "はつゆめ"), (1, 3, "おみくじ"),
+                       (1, 4, "たこあげ"), (1, 5, "ししまい"), (1, 6, "かがみもち"), (1, 7, "こま")]
+        for (month, day, word) in newYear {
+            let date = tokyo.date(from: DateComponents(year: 2027, month: month, day: day, hour: 12))!
+            XCTAssertEqual(Words.all[Words.daily(on: date, calendar: tokyo)].ja, word)
+        }
         XCTAssertEqual(Set(Words.choices(excluding: [])).count, 4)
     }
 

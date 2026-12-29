@@ -1,0 +1,20 @@
+# SwiftのままビルドするのでReact Nativeの手順（prebuildやpod install）は使わない
+build:
+  name: Nolift
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - run:
+        name: Generate the Xcode project in ios/
+        command: |
+          set -euo pipefail
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          sh tools/ios-folder.sh
+    - eas/configure_ios_credentials
+    - eas/configure_ios_version
+    - eas/generate_gymfile_from_template:
+        inputs:
+          credentials: ${ eas.job.secrets.buildCredentials }
+          scheme: Nolift
+    - eas/run_fastlane
+    - eas/find_and_upload_build_artifacts

@@ -16,6 +16,7 @@ enum Language: String, Codable {
     var trySample: String { pick("サンプルを当ててみる", "Guess a sample") }
     var paste: String { pick("届いたリンクをコピーして、ここで貼る", "Copy a link you got, then paste it here") }
     var album: String { pick("これまでの線", "Your lines") }
+    var privacy: String { pick("プライバシー", "Privacy") }
     var delete: String { pick("この記録を消す", "Delete this record") }
     var back: String { pick("もどる", "Back") }
     var home: String { pick("ホームへ", "Home") }
