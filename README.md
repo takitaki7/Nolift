@@ -16,7 +16,7 @@ Actions → TestFlight → Run workflow。次のSecretsが必要です。
 
 | 名前 | 中身 |
 | --- | --- |
-| `ASC_KEY_BASE64` | App Store Connect APIキー（.p8）をbase64にしたもの |
+| `ASC_KEY` | App Store Connect APIキー（.p8）の中身。Admin権限 |
 | `ASC_KEY_ID` | キーID |
 | `ASC_ISSUER_ID` | Issuer ID |
 | `APPLE_TEAM_ID` | チームID |

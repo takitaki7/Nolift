@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check secrets
         env:
-          KEY: ${{ secrets.ASC_KEY_BASE64 }}
+          KEY: ${{ secrets.ASC_KEY }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
@@ -22,7 +22,12 @@ jobs:
           set -euo pipefail
           for n in KEY KEY_ID ISSUER TEAM; do [ -n "${!n}" ] || { echo "::error::Secret $n is missing"; exit 1; }; done
           umask 077
-          printf '%s' "$KEY" | base64 -D > "$RUNNER_TEMP/asc.p8"
+          # .p8 の中身をそのまま貼っても、base64 にしたものでも使える
+          case "$KEY" in
+            *"BEGIN PRIVATE KEY"*) printf '%s\n' "$KEY" > "$RUNNER_TEMP/asc.p8" ;;
+            *) printf '%s' "$KEY" | base64 -D > "$RUNNER_TEMP/asc.p8" ;;
+          esac
+          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/asc.p8" || { echo "::error::The API key is not a .p8 file"; exit 1; }
       - name: Generate project
         run: |
           brew install xcodegen
