@@ -47,6 +47,17 @@ final class PlayTests: XCTestCase {
         XCTAssertTrue(app.buttons["send"].waitForExistence(timeout: 5), "指をはなしても終わらない")
         sleep(2)
         photo("3-send")
+        // 動画ができて、共有メニューに渡せる
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND label == '動画で送る'"), object: app.buttons["sendFilm"])
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 60), .completed, "動画ができない")
+        photo("3b-film-ready")
+        app.buttons["sendFilm"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "動画の共有メニューが出ない")
+        sleep(4)
+        photo("3c-film-share")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForNonExistence(timeout: 8), "共有メニューを閉じられない")
+        if !app.buttons["send"].isHittable { app.swipeUp() }
         app.buttons["send"].tap()
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 15), "共有メニューが出ない")

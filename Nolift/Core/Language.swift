@@ -32,8 +32,13 @@ enum Language: String, Codable {
     var tooShort: String { pick("線が短すぎたみたい。もう一回！", "That line was too short. Try again!") }
     var nickname: String { pick("あなたのニックネーム", "Your nickname") }
     var nicknameExample: String { pick("例：ゆい", "e.g. Yui") }
-    var nicknameHelp: String { pick("友だちの画面に表示されるよ。空欄でもOK。", "Your friend will see this. Optional.") }
-    var send: String { pick("友だちに送る", "Send to a friend") }
+    var nicknameHelp: String { pick("リンクを開いた友だちに見えるよ。空欄でもOK。", "Friends who open the link will see this. Optional.") }
+    var send: String { pick("リンクで送る（つづきを描き合う）", "Send link (to draw back and forth)") }
+    var sendFilm: String { pick("動画で送る", "Send as a video") }
+    var makingFilm: String { pick("動画を作っています…", "Making your video…") }
+    var filmHelp: String { pick("線が動く動画だよ。答えは入らないよ。", "Your line, drawn on video. The answer stays hidden.") }
+    var filmQuestion: String { pick("この線、なんだ？", "What is this line?") }
+    func letters(_ count: Int) -> String { pick("\(count)文字", "\(count) letters") }
     var redo: String { pick("描きなおす", "Draw again") }
     var leak: String { pick("ニックネームに答えが入っているよ。このまま送るなら、もう一度押してね", "Your nickname contains the answer. Tap again to send it anyway.") }
     var again: String { pick("もう一回見る", "Watch again") }

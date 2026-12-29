@@ -91,6 +91,9 @@ final class Game {
         return flat(name).contains(flat(w.ja)) || flat(name).contains(flat(w.en))
     }
 
+    /// 動画で送った線も「これまでの線」に残す。
+    func remember(_ drawing: Drawing) { _ = link(for: drawing, name: store.name) }
+
     /// 送るリンクを作って記録する。
     func link(for drawing: Drawing, name: String) -> URL {
         var out = drawing

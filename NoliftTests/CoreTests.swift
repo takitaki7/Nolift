@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Nolift
 
@@ -173,5 +174,39 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(game.notice.isEmpty)
         game.open("https://nolift.pages.dev/")
         XCTAssertTrue(game.notice.isEmpty)
+    }
+
+    func testFilmIsAPlayableVideo() async throws {
+        for (name, language, drawing) in [("film-ja", Language.ja, Samples.all[1]), ("film-en", Language.en, Samples.all[2])] {
+            let count = Words.text(drawing.word, language).count
+            let url = try await Film.make(points: drawing.points, milliseconds: drawing.milliseconds, letters: count, language: language)
+            let asset = AVURLAsset(url: url)
+            let track = try await asset.loadTracks(withMediaType: .video).first
+            let size = try await XCTUnwrap(track).load(.naturalSize)
+            XCTAssertEqual(size, Film.size)
+            let seconds = try await asset.load(.duration).seconds
+            XCTAssertEqual(seconds, 6.3, accuracy: 0.05)
+            let file = XCTAttachment(contentsOfFile: url)
+            file.name = name + ".mp4"
+            file.lifetime = .keepAlways
+            add(file)
+            Film.remove(url)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    func testFilmTiming() {
+        XCTAssertEqual(Film.Timing(milliseconds: 100).line, 1.6)
+        XCTAssertEqual(Film.Timing(milliseconds: 12_000).line, 4)
+        let timing = Film.Timing(milliseconds: 2000)
+        XCTAssertEqual(timing.fraction(at: 0), 0)
+        XCTAssertEqual(timing.fraction(at: 1.5), 0.5, accuracy: 0.001)
+        XCTAssertEqual(timing.fraction(at: 4), 1)
+    }
+
+    func testFilmedLineIsRemembered() {
+        let game = freshGame()
+        game.remember(Samples.all[0])
+        XCTAssertEqual(game.store.records.count, 1)
     }
 }

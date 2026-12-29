@@ -154,12 +154,13 @@ struct SendView: View {
     @State private var warnedName: String?
     @State private var message = ""
     @State private var shared: Shared?
+    @State private var film: URL?
+    @State private var filmFailed = false
     @FocusState private var typing: Bool
 
     private struct Shared: Identifiable {
         let id = UUID()
-        let text: String
-        let url: URL
+        let items: [Any]
     }
 
     var body: some View {
@@ -172,6 +173,17 @@ struct SendView: View {
                     .aspectRatio(1, contentMode: .fit)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(t.drawingLabel)
+                if !filmFailed {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button(film == nil ? t.makingFilm : t.sendFilm, action: sendFilm)
+                            .buttonStyle(GlassButton(prominent: true))
+                            .disabled(film == nil)
+                            .opacity(film == nil ? 0.5 : 1)
+                            .accessibilityIdentifier("sendFilm")
+                        Text(t.filmHelp).font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                    }
+                    .padding(.bottom, 8)
+                }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(t.nickname)
                     TextField(t.nickname, text: $name, prompt: Text(t.nicknameExample).foregroundStyle(.white.opacity(0.6)))
@@ -184,7 +196,7 @@ struct SendView: View {
                         .accessibilityIdentifier("nickname")
                     Text(t.nicknameHelp).font(.subheadline).foregroundStyle(.white.opacity(0.78))
                 }
-                Button(t.send, action: send).buttonStyle(GlassButton(prominent: true)).accessibilityIdentifier("send")
+                Button(t.send, action: send).buttonStyle(GlassButton(prominent: filmFailed)).accessibilityIdentifier("send")
                 if !message.isEmpty {
                     Text(message).font(.callout.weight(.semibold)).frame(maxWidth: .infinity)
                         .multilineTextAlignment(.center).accessibilityIdentifier("sendMessage")
@@ -199,8 +211,10 @@ struct SendView: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .onAppear { name = drawing.name }
+        .task { await makeFilm() }
+        .onDisappear { Film.remove(film) }
         .sheet(item: $shared) { item in
-            ShareSheet(items: [item.text, item.url]).presentationDetents([.medium, .large])
+            ShareSheet(items: item.items).presentationDetents([.medium, .large])
         }
     }
 
@@ -215,6 +229,28 @@ struct SendView: View {
         }
         message = ""
         let url = game.link(for: drawing, name: nickname)
-        shared = Shared(text: game.language.shareText(game.text(drawing.word).count), url: url)
+        shared = Shared(items: [game.language.shareText(game.text(drawing.word).count), url])
+    }
+
+    private func makeFilm() async {
+        guard film == nil else { return }
+        let drawing = drawing, letters = game.text(drawing.word).count, language = game.language
+        let work = Task.detached(priority: .userInitiated) {
+            try await Film.make(points: drawing.points, milliseconds: drawing.milliseconds, letters: letters, language: language)
+        }
+        do {
+            let url = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            if Task.isCancelled { Film.remove(url) } else { film = url }
+        } catch {
+            if !Task.isCancelled { filmFailed = true }
+        }
+    }
+
+    private func sendFilm() {
+        guard let film else { return }
+        typing = false
+        message = ""
+        game.remember(drawing)
+        shared = Shared(items: [film])
     }
 }

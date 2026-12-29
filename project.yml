@@ -26,6 +26,7 @@ targets:
         CFBundleLocalizations: [ja, en]
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
+        NSPhotoLibraryAddUsageDescription: 作った動画を写真に保存するために使います。 / Used to save the video you made to Photos.
         UILaunchScreen:
           UIColorName: LaunchBlack
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
