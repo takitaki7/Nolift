@@ -134,7 +134,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(time, 42)
 
         ken.reply(to: solved, time: time)
-        guard case .pick(let previous?) = ken.screen else { return XCTFail("つづきを描けない") }
+        guard case .draw(_, let previous?) = ken.screen else { return XCTFail("つづきを描けない") }
         ken.finishDrawing([previous.points.last!, Point(x: 400, y: 50)], word: 7, milliseconds: 3000, previous: previous)
         guard case .send(let second, _, _) = ken.screen else { return XCTFail("返事を送れない") }
         let back = try XCTUnwrap(LinkCodec.unpack(ken.link(for: second, name: "けん").absoluteString)).drawing
