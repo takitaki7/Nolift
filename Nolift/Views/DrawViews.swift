@@ -153,15 +153,9 @@ struct SendView: View {
     @State private var name = ""
     @State private var warnedName: String?
     @State private var message = ""
-    @State private var shared: Shared?
     @State private var film: URL?
     @State private var filmFailed = false
     @FocusState private var typing: Bool
-
-    private struct Shared: Identifiable {
-        let id = UUID()
-        let items: [Any]
-    }
 
     var body: some View {
         let t = game.language
@@ -213,9 +207,6 @@ struct SendView: View {
         .onAppear { name = drawing.name }
         .task { await makeFilm() }
         .onDisappear { Film.remove(film) }
-        .sheet(item: $shared) { item in
-            ShareSheet(items: item.items).presentationDetents([.medium, .large])
-        }
     }
 
     private func send() {
@@ -229,7 +220,7 @@ struct SendView: View {
         }
         message = ""
         let url = game.link(for: drawing, name: nickname)
-        shared = Shared(items: [game.language.shareText(game.text(drawing.word).count), url])
+        ShareMenu.show([game.language.shareText(game.text(drawing.word).count), url])
     }
 
     private func makeFilm() async {
@@ -251,6 +242,6 @@ struct SendView: View {
         typing = false
         message = ""
         game.remember(drawing)
-        shared = Shared(items: [film])
+        ShareMenu.show([film])
     }
 }

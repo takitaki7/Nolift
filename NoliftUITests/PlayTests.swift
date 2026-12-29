@@ -47,23 +47,44 @@ final class PlayTests: XCTestCase {
         XCTAssertTrue(app.buttons["send"].waitForExistence(timeout: 5), "指をはなしても終わらない")
         sleep(2)
         photo("3-send")
-        // 動画ができて、共有メニューに渡せる
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND label == '動画で送る'"), object: app.buttons["sendFilm"])
-        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 60), .completed, "動画ができない")
-        photo("3b-film-ready")
-        app.buttons["sendFilm"].tap()
-        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "動画の共有メニューが出ない")
-        sleep(4)
-        photo("3c-film-share")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        XCTAssertTrue(app.otherElements["ActivityListView"].waitForNonExistence(timeout: 8), "共有メニューを閉じられない")
-        if !app.buttons["send"].isHittable { app.swipeUp() }
         app.buttons["send"].tap()
-        let sheet = app.otherElements["ActivityListView"]
-        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "共有メニューが出ない")
-        sleep(6)
+        XCTAssertTrue(menuItem(app, ["Copy", "コピー"]).waitForExistence(timeout: 60), "共有メニューの中身が出ない")
+        sleep(2)
         photo("4-share")
-        XCTAssertTrue(sheet.frame.height > 200 && sheet.frame.minY < app.frame.maxY - 200, "共有メニューが画面に出ていない: \(sheet.frame)")
+    }
+
+    /// 共有メニューの項目（シミュレータの言語によって名前が変わる）
+    private func menuItem(_ app: XCUIApplication, _ names: [String]) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names)).firstMatch
+    }
+
+    func testSendFilm() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["start"].waitForExistence(timeout: 20))
+        app.buttons["start"].tap()
+        XCTAssertTrue(app.buttons["word1"].waitForExistence(timeout: 5))
+        app.buttons["word1"].tap()
+        drag(app, from: CGVector(dx: 0.2, dy: 0.2), to: CGVector(dx: 0.8, dy: 0.7))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND label == '動画で送る'"), object: app.buttons["sendFilm"])
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 90), .completed, "動画ができない")
+        photo("a-film-ready")
+        app.buttons["sendFilm"].tap()
+        let save = menuItem(app, ["Save Video", "ビデオを保存"])
+        let shown = save.waitForExistence(timeout: 60)
+        sleep(2)
+        photo("b-film-share")
+        XCTAssertTrue(shown, "共有メニューに「ビデオを保存」が出ない")
+        // 写真に保存しても落ちない（許可の説明文がないと、ここで落ちる）
+        save.tap()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = board.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "許可", "OK"])).firstMatch
+        if allow.waitForExistence(timeout: 15) {
+            photo("c-film-permission")
+            allow.tap()
+        }
+        sleep(3)
+        photo("d-film-saved")
+        XCTAssertEqual(app.state, .runningForeground, "保存で落ちた")
     }
 
     func testGuessFriendLineAndDrawBack() {

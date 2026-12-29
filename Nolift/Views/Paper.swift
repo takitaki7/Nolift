@@ -103,10 +103,18 @@ struct TouchPad: UIViewRepresentable {
     }
 }
 
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+/// 共有メニュー。SwiftUIの .sheet に入れると中身が出ないことがあるので、いちばん手前の画面から直接出す。
+enum ShareMenu {
+    @MainActor
+    static func show(_ items: [Any]) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        guard var top = scene?.keyWindow?.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        guard !(top is UIActivityViewController) else { return }
+        let menu = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        menu.popoverPresentationController?.sourceView = top.view
+        menu.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY, width: 0, height: 0)
+        top.present(menu, animated: true)
     }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
