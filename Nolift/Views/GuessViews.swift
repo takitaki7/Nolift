@@ -12,31 +12,22 @@ struct GuessView: View {
     @State private var message = ""
     @State private var shake = 0
     @State private var round = 0
+    @State private var givingUp = false
 
     private var answer: String { Words.text(drawing.word, language ?? game.language) }
 
     var body: some View {
         let t = game.language
         let letters = answer.count
+        NavigationStack {
         VStack(spacing: 12) {
-            HStack {
-                BackButton(title: t.home) { game.goHome() }
-                Spacer()
-                TimelineView(.periodic(from: began, by: 0.1)) { timeline in
-                    Text(t.seconds(max(timeline.date.timeIntervalSince(began), 0)))
-                        .font(.title3.weight(.semibold)).monospacedDigit()
-                }
-            }
-            Text(drawing.isSample ? t.sampleLine : t.from(drawing.name.isEmpty ? t.friend : drawing.name))
-                .font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("from")
             if let previous = drawing.previousWord {
                 Text(drawing.previousTime == Drawing.gaveUp
                     ? t.newsGaveUp(game.text(previous))
                     : t.newsSolved(game.text(previous), t.seconds(Double(drawing.previousTime) / 10)))
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 18).padding(.vertical, 9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                     .glass(RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: false)
                     .accessibilityIdentifier("news")
             }
@@ -73,13 +64,32 @@ struct GuessView: View {
                     .accessibilityIdentifier("tile\(index)")
                 }
             }
-            HStack(spacing: 10) {
-                Button(t.again) { round += 1 }.buttonStyle(GlassButton())
-                Button(t.giveUp) { finish(solved: false) }.buttonStyle(GlassButton()).accessibilityIdentifier("giveUp")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            CloseItem(game: game)
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(drawing.isSample ? t.sampleLine : t.from(drawing.name.isEmpty ? t.friend : drawing.name))
+                        .font(.headline).lineLimit(1).accessibilityIdentifier("from")
+                    TimelineView(.periodic(from: began, by: 0.1)) { timeline in
+                        Text(t.seconds(max(timeline.date.timeIntervalSince(began), 0)))
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button(t.again, systemImage: "arrow.counterclockwise") { round += 1 }.accessibilityIdentifier("again")
+                Button(t.giveUp, systemImage: "flag") { givingUp = true }.accessibilityIdentifier("giveUp")
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .alert(t.giveUp, isPresented: $givingUp) {
+            Button(t.cancel, role: .cancel) {}
+            Button(t.giveUp, role: .destructive) { finish(solved: false) }
+        }
+        }
         .onAppear {
             guard tiles.isEmpty else { return }
             language = game.language
@@ -139,26 +149,31 @@ struct ResultView: View {
 
     var body: some View {
         let t = game.language
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        NavigationStack {
+            VStack(spacing: 14) {
+                Spacer(minLength: 0)
                 Text(solved ? t.correct(t.seconds(Double(time) / 10)) : t.answerWas)
-                    .font(.title3.weight(.semibold)).accessibilityIdentifier("resultHead")
-                Text(game.text(drawing.word)).font(.system(size: 46, weight: .bold)).minimumScaleFactor(0.6)
+                    .font(.headline).foregroundStyle(solved ? .primary : .secondary).accessibilityIdentifier("resultHead")
+                Text(game.text(drawing.word)).font(.system(size: 48, weight: .bold)).minimumScaleFactor(0.5).lineLimit(1)
                     .accessibilityIdentifier("resultWord")
                 Replay(points: drawing.points, duration: 0.9, inverted: solved)
                     .aspectRatio(1, contentMode: .fit)
+                    .layoutPriority(-1)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(t.drawingLabel)
                 Text(drawing.isSample ? t.yourTurn : t.continueNote)
-                Button(drawing.isSample ? t.drawOwn : t.reply(to: drawing.name.isEmpty ? t.friend : drawing.name)) {
-                    game.reply(to: drawing, time: time)
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Spacer(minLength: 0)
+                Button { game.reply(to: drawing, time: time) } label: {
+                    Label(drawing.isSample ? t.drawOwn : t.reply(to: drawing.name.isEmpty ? t.friend : drawing.name),
+                          systemImage: "scribble.variable")
                 }
                 .buttonStyle(GlassButton(prominent: true)).accessibilityIdentifier("reply")
-                Button(t.home) { game.goHome() }.buttonStyle(GlassButton()).accessibilityIdentifier("home")
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseItem(game: game) }
         }
-        .scrollIndicators(.hidden)
     }
 }

@@ -1,66 +1,30 @@
 import SwiftUI
 
-struct PickView: View {
-    @Environment(Game.self) private var game
-    let previous: Drawing?
-    @State private var choices: [Int] = []
-
-    var body: some View {
-        let t = game.language
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                BackButton(title: t.back) { game.goHome() }
-                Text(t.which).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text(previous == nil ? t.noteNew : t.noteContinue)
-                ForEach(Array(choices.enumerated()), id: \.element) { index, word in
-                    Button { game.screen = .draw(word: word, previous: previous) } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(index == 0 ? t.daily : t.levels[Words.all[word].level])
-                                .font(.subheadline).foregroundStyle(.white.opacity(0.82))
-                            Text(game.text(word)).font(.title.bold())
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 14)
-                        .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        .glass(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityIdentifier("word\(index)")
-                }
-                Button(t.shuffle) { choices = Words.choices(excluding: choices) }.buttonStyle(GlassButton())
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-        }
-        .scrollIndicators(.hidden)
-        .onAppear { if choices.isEmpty { choices = Words.choices(excluding: []) } }
-    }
-}
-
-struct DrawView: View {
-    static let limit = 12.0
+/// お題と紙。描くタブと、返事を描く画面で使う。
+struct DrawBoard<Top: View>: View {
+    static var limit: Double { 12 }
 
     @Environment(Game.self) private var game
     @Environment(\.scenePhase) private var scenePhase
     let word: Int
     let previous: Drawing?
+    @Binding var drawing: Bool
+    @ViewBuilder var top: Top
     @State private var stroke: [Point] = []
     @State private var began: Date?
-    @State private var left = DrawView.limit
+    @State private var left = 12.0
     @State private var message = ""
 
     private var startPoint: Point? { previous?.points.last }
 
     var body: some View {
         let t = game.language
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                BackButton(title: t.back) { game.screen = .pick(previous: previous) }
-                Spacer()
-                Text(t.seconds(left)).font(.title3.weight(.semibold)).monospacedDigit()
-            }
-            Text(t.drawTitle(game.text(word))).font(.title.bold()).minimumScaleFactor(0.6).lineLimit(2)
+        VStack(spacing: 14) {
+            top
+            Spacer(minLength: 0)
+            Text(game.text(word)).font(.system(size: 44, weight: .bold)).minimumScaleFactor(0.5).lineLimit(1)
+                .contentTransition(.opacity)
+                .animation(.easeOut(duration: 0.2), value: word)
                 .accessibilityIdentifier("drawTitle")
             GeometryReader { geometry in
                 Paper(points: stroke.isEmpty ? (startPoint.map { [$0] } ?? []) : stroke,
@@ -72,25 +36,33 @@ struct DrawView: View {
                     }
             }
             .aspectRatio(1, contentMode: .fit)
+            .layoutPriority(-1)
             .accessibilityLabel(t.paper)
-            Capsule().fill(.white.opacity(0.16)).frame(height: 12)
-                .overlay {
-                    Capsule().fill(.white).scaleEffect(x: max(left / DrawView.limit, 0), anchor: .leading)
+            ZStack {
+                Text(message.isEmpty ? (previous == nil ? t.noteNew : t.noteContinue) : message)
+                    .font(.subheadline.weight(message.isEmpty ? .regular : .semibold))
+                    .foregroundStyle(message.isEmpty ? .secondary : .primary)
+                    .multilineTextAlignment(.center)
+                    .opacity(began == nil ? 1 : 0)
+                    .accessibilityIdentifier("drawMessage")
+                HStack(spacing: 12) {
+                    ProgressView(value: max(left, 0), total: Self.limit).tint(.white)
+                    Text(t.seconds(left)).font(.subheadline.weight(.semibold)).monospacedDigit()
                 }
-                .clipShape(Capsule())
+                .opacity(began == nil ? 0 : 1)
                 .accessibilityHidden(true)
-            Text(message.isEmpty ? (previous == nil ? t.touchToStart : t.startAtCircle) : message)
-                .font(.body.weight(.semibold)).frame(maxWidth: .infinity).opacity(began == nil ? 1 : 0)
-                .accessibilityIdentifier("drawMessage")
+            }
+            .frame(minHeight: 44)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .defersSystemGestures(on: .all)
+        .onChange(of: word) { message = "" }
         .task(id: began) {
             guard let began else { return }
             while !Task.isCancelled {
-                left = max(0, DrawView.limit - Date().timeIntervalSince(began))
+                left = max(0, Self.limit - Date().timeIntervalSince(began))
                 if left == 0 {
                     finish()
                     return
@@ -121,6 +93,7 @@ struct DrawView: View {
         }
         message = ""
         began = Date()
+        drawing = true
         Haptics.start()
     }
 
@@ -131,17 +104,55 @@ struct DrawView: View {
 
     private func finish() {
         guard let start = began else { return }
-        let seconds = min(max(Date().timeIntervalSince(start), 0.8), DrawView.limit)
+        let seconds = min(max(Date().timeIntervalSince(start), 0.8), Self.limit)
         let points = stroke
         began = nil
+        drawing = false
         Haptics.lift()
         guard Line.length(points) >= 120 else {
             stroke = []
-            left = DrawView.limit
+            left = Self.limit
             message = game.language.tooShort
             return
         }
         game.finishDrawing(points, word: word, milliseconds: seconds * 1000, previous: previous)
+        // 次の画面が出きってから、紙を新しくしておく
+        Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            guard began == nil else { return }
+            stroke = []
+            left = Self.limit
+        }
+    }
+}
+
+/// 友だちの線のつづきを描く。
+struct ReplyView: View {
+    @Environment(Game.self) private var game
+    let word: Int
+    let previous: Drawing?
+    @State private var other: Int?
+    @State private var drawing = false
+
+    var body: some View {
+        let t = game.language
+        let current = other ?? word
+        NavigationStack {
+            DrawBoard(word: current, previous: previous, drawing: $drawing) { EmptyView() }
+                .navigationTitle(t.reply(to: previous?.name.isEmpty == false ? previous!.name : t.friend))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    CloseItem(game: game)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(t.shuffle, systemImage: "shuffle") {
+                            other = Words.choices(excluding: [current])[Int.random(in: 1...3)]
+                            Haptics.tap()
+                        }
+                        .disabled(drawing)
+                        .accessibilityIdentifier("shuffle")
+                    }
+                }
+        }
     }
 }
 
@@ -150,98 +161,135 @@ struct SendView: View {
     let drawing: Drawing
     let previous: Drawing?
     let saved: Bool
+    @State private var naming = false
     @State private var name = ""
-    @State private var warnedName: String?
-    @State private var message = ""
-    @State private var film: URL?
+    @State private var leaking = false
+    @State private var round = 0
+    @State private var filming: Task<Void, Never>?
+    @State private var films: [URL] = []
     @State private var filmFailed = false
-    @FocusState private var typing: Bool
 
     var body: some View {
         let t = game.language
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                BackButton(title: t.home) { game.goHome() }
-                Text(t.quoted(game.text(drawing.word))).font(.title.bold()).accessibilityIdentifier("sendTitle")
-                Replay(points: drawing.points, duration: drawing.milliseconds / 1000)
+        NavigationStack {
+            VStack(spacing: 18) {
+                Spacer(minLength: 0)
+                Text(game.text(drawing.word)).font(.system(size: 44, weight: .bold)).minimumScaleFactor(0.5).lineLimit(1)
+                    .accessibilityIdentifier("sendTitle")
+                Replay(points: drawing.points, duration: drawing.milliseconds / 1000, trigger: round)
                     .aspectRatio(1, contentMode: .fit)
+                    .layoutPriority(-1)
+                    .onTapGesture { round += 1 }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(t.drawingLabel)
-                if !filmFailed {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button(film == nil ? t.makingFilm : t.sendFilm, action: sendFilm)
-                            .buttonStyle(GlassButton(prominent: true))
-                            .disabled(film == nil)
-                            .opacity(film == nil ? 0.5 : 1)
-                            .accessibilityIdentifier("sendFilm")
-                        Text(t.filmHelp).font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                Button {
+                    name = game.store.name
+                    naming = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(game.store.name.isEmpty ? t.addName : t.sendAs(game.store.name)).lineLimit(1)
+                        Image(systemName: "pencil")
                     }
-                    .padding(.bottom, 8)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(t.nickname)
-                    TextField(t.nickname, text: $name, prompt: Text(t.nicknameExample).foregroundStyle(.white.opacity(0.6)))
-                        .textContentType(.nickname)
-                        .submitLabel(.done)
-                        .focused($typing)
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: 52)
-                        .glass(Capsule(), interactive: false)
-                        .accessibilityIdentifier("nickname")
-                    Text(t.nicknameHelp).font(.subheadline).foregroundStyle(.white.opacity(0.78))
-                }
-                Button(t.send, action: send).buttonStyle(GlassButton(prominent: filmFailed)).accessibilityIdentifier("send")
-                if !message.isEmpty {
-                    Text(message).font(.callout.weight(.semibold)).frame(maxWidth: .infinity)
-                        .multilineTextAlignment(.center).accessibilityIdentifier("sendMessage")
-                }
-                if !saved {
-                    Button(t.redo) { game.screen = .draw(word: drawing.word, previous: previous) }.buttonStyle(GlassButton())
+                .accessibilityIdentifier("name")
+                Spacer(minLength: 0)
+                HStack(spacing: 12) {
+                    if !saved {
+                        Button(action: redo) {
+                            Image(systemName: "arrow.uturn.backward").font(.title3.weight(.semibold))
+                                .frame(width: 60, height: 60)
+                                .contentShape(Circle())
+                                .glass(Circle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel(t.redo)
+                        .accessibilityIdentifier("redo")
+                    }
+                    Button(action: send) { Label(t.send, systemImage: "paperplane.fill") }
+                        .buttonStyle(GlassButton(prominent: true)).accessibilityIdentifier("send")
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            .overlay { if filming != nil { making } }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                CloseItem(game: game)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu(t.more, systemImage: "ellipsis") {
+                        Button(t.sendFilm, systemImage: "film", action: sendFilm).accessibilityIdentifier("sendFilm")
+                    }
+                    .accessibilityIdentifier("more")
+                }
+            }
+            .alert(t.nickname, isPresented: $naming) {
+                TextField(t.nicknameExample, text: $name).textContentType(.nickname)
+                Button(t.cancel, role: .cancel) {}
+                Button(t.done) { game.store.name = LinkCodec.fit(name.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            } message: {
+                Text(t.nicknameHelp)
+            }
+            .alert(t.leakTitle, isPresented: $leaking) {
+                Button(t.cancel, role: .cancel) {}
+                Button(t.sendAnyway, action: share)
+            }
+            .alert(t.filmFailed, isPresented: $filmFailed) { Button(t.ok, role: .cancel) {} }
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        .onAppear { name = drawing.name }
-        .task { await makeFilm() }
-        .onDisappear { Film.remove(film) }
+        .onDisappear {
+            filming?.cancel()
+            films.forEach { Film.remove($0) }
+        }
+    }
+
+    private var making: some View {
+        VStack(spacing: 14) {
+            ProgressView().controlSize(.large)
+            Text(game.language.makingFilm).font(.subheadline.weight(.semibold))
+        }
+        .padding(28)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityIdentifier("making")
+    }
+
+    private func redo() {
+        if let previous { game.screen = .draw(word: drawing.word, previous: previous) } else { game.goHome() }
     }
 
     private func send() {
-        typing = false
-        let nickname = LinkCodec.fit(name.trimmingCharacters(in: .whitespacesAndNewlines))
-        if warnedName != nickname, game.nameLeaksAnswer(nickname, word: drawing.word) {
-            warnedName = nickname
-            message = game.language.leak
+        if game.nameLeaksAnswer(game.store.name, word: drawing.word) {
             Haptics.failure()
-            return
+            leaking = true
+        } else {
+            share()
         }
-        message = ""
-        let url = game.link(for: drawing, name: nickname)
+    }
+
+    private func share() {
+        let url = game.link(for: drawing, name: game.store.name)
         ShareMenu.show([game.language.shareText(game.text(drawing.word).count), url])
     }
 
-    private func makeFilm() async {
-        guard film == nil else { return }
-        let drawing = drawing, letters = game.text(drawing.word).count, language = game.language
-        let work = Task.detached(priority: .userInitiated) {
-            try await Film.make(points: drawing.points, milliseconds: drawing.milliseconds, letters: letters, language: language)
-        }
-        do {
-            let url = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
-            if Task.isCancelled { Film.remove(url) } else { film = url }
-        } catch {
-            if !Task.isCancelled { filmFailed = true }
-        }
-    }
-
+    /// 動画は、選んだときにだけ作る。
     private func sendFilm() {
-        guard let film else { return }
-        typing = false
-        message = ""
-        game.remember(drawing)
-        ShareMenu.show([film])
+        guard filming == nil else { return }
+        let drawing = drawing, letters = game.text(drawing.word).count, language = game.language
+        filming = Task {
+            defer { filming = nil }
+            let work = Task.detached(priority: .userInitiated) {
+                try await Film.make(points: drawing.points, milliseconds: drawing.milliseconds, letters: letters, language: language)
+            }
+            do {
+                let url = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+                if Task.isCancelled { return Film.remove(url) }
+                films.append(url)
+                game.remember(drawing)
+                ShareMenu.show([url])
+            } catch {
+                if !Task.isCancelled { filmFailed = true }
+            }
+        }
     }
 }

@@ -6,44 +6,62 @@ enum Language: String, Codable {
     static var device: Language {
         (Locale.preferredLanguages.first ?? "ja").lowercased().hasPrefix("ja") ? .ja : .en
     }
-    var other: Language { self == .ja ? .en : .ja }
     private func pick(_ ja: String, _ en: String) -> String { self == .ja ? ja : en }
 
-    var switchLabel: String { pick("English", "日本語") }
-    var lead: String { pick("一本の線で描いて、友だちに送る。\n当てた人が、線のつづきを描く。", "Draw it in one line. Send it to a friend.\nIf they guess it, they draw the next line.") }
-    var sampleQuestion: String { pick("サンプル：これ、なんだ？", "Sample: what is this?") }
-    var start: String { pick("線を描いて送る", "Draw a line and send it") }
-    var trySample: String { pick("サンプルを当ててみる", "Guess a sample") }
-    var paste: String { pick("届いたリンクをコピーして、ここで貼る", "Copy a link you got, then paste it here") }
-    var album: String { pick("これまでの線", "Your lines") }
+    var tabDraw: String { pick("描く", "Draw") }
+    var tabGuess: String { pick("当てる", "Guess") }
+    var tabAlbum: String { pick("これまで", "Lines") }
+    var settings: String { pick("設定", "Settings") }
+    var done: String { pick("完了", "Done") }
+    var close: String { pick("とじる", "Close") }
+    var cancel: String { pick("やめる", "Cancel") }
+    var more: String { pick("そのほか", "More") }
+    var languageLabel: String { pick("言語", "Language") }
+    var welcomeTitle: String { pick("Noliftへようこそ", "Welcome to Nolift") }
+    var welcomeRows: [(icon: String, title: String, text: String)] {
+        self == .ja
+            ? [("scribble.variable", "一筆で描く", "12秒、指をはなしたらおしまい。"),
+               ("paperplane", "友だちに送る", "この線、なんだ？ 当ててもらおう。"),
+               ("arrow.triangle.2.circlepath", "つづきを描き合う", "当てた人が、線のつづきを描いて返す。")]
+            : [("scribble.variable", "Draw in one line", "You have 12 seconds. Lift your finger and it's over."),
+               ("paperplane", "Send it to a friend", "What is this line? Let them guess."),
+               ("arrow.triangle.2.circlepath", "Keep the line going", "Whoever guesses draws the next part.")]
+    }
+    var begin: String { pick("はじめる", "Get started") }
+    var received: String { pick("届いた線", "A line from a friend") }
+    var receivedHelp: String { pick("友だちのリンクをコピーして、「ペースト」を押してね。", "Copy your friend's link, then tap Paste.") }
+    var practice: String { pick("練習する", "Practice") }
+    func sampleNumber(_ n: Int) -> String { pick("練習 \(n)", "Practice \(n)") }
+    var emptyTitle: String { pick("まだ線がないよ", "No lines yet") }
+    var emptyText: String { pick("描いて送った線と、当てた線がここに残るよ。", "Lines you send and lines you guess will show up here.") }
+    var drawFirst: String { pick("線を描く", "Draw a line") }
+    var today: String { pick("きょう", "Today") }
+    var leakTitle: String { pick("名前に答えが入っているよ", "Your name contains the answer") }
+    var sendAnyway: String { pick("このまま送る", "Send anyway") }
+    func sendAs(_ name: String) -> String { pick("「\(name)」の名前で送る", "Sending as \(name)") }
+    var addName: String { pick("名前をつける（なくてもOK）", "Add your name (optional)") }
+    var filmFailed: String { pick("動画を作れなかったよ。もう一度ためしてね。", "Couldn't make the video. Please try again.") }
+    var ok: String { "OK" }
     var privacy: String { pick("プライバシー", "Privacy") }
     var delete: String { pick("この記録を消す", "Delete this record") }
-    var back: String { pick("もどる", "Back") }
-    var home: String { pick("ホームへ", "Home") }
-    var which: String { pick("どれを描く？", "What will you draw?") }
     var shuffle: String { pick("ほかのお題にする", "Show other words") }
-    var daily: String { pick("きょうのお題", "Today's word") }
     var levels: [String] { self == .ja ? ["かんたん", "ふつう", "むずかしい"] : ["Easy", "Medium", "Hard"] }
-    var noteNew: String { pick("12秒、指をはなしたらおしまい。", "You have 12 seconds. Lift your finger and it's over.") }
-    var noteContinue: String { pick("友だちの線が終わった場所から、つづきを描くよ。", "Start where your friend's line ended.") }
-    var touchToStart: String { pick("紙にふれたらスタート", "Touch the paper to start") }
-    var startAtCircle: String { pick("丸からスタート", "Start from the circle") }
+    var noteNew: String { pick("12秒の一筆書き。紙にふれたらスタート", "One line, 12 seconds. Touch to start.") }
+    var noteContinue: String { pick("丸から、つづきを描こう", "Start from the circle") }
     var tooFar: String { pick("丸から描きはじめてね", "Start from the circle") }
     var tooShort: String { pick("線が短すぎたみたい。もう一回！", "That line was too short. Try again!") }
     var nickname: String { pick("あなたのニックネーム", "Your nickname") }
     var nicknameExample: String { pick("例：ゆい", "e.g. Yui") }
     var nicknameHelp: String { pick("リンクを開いた友だちに見えるよ。空欄でもOK。", "Friends who open the link will see this. Optional.") }
-    var send: String { pick("リンクで送る（つづきを描き合う）", "Send link (to draw back and forth)") }
-    var sendFilm: String { pick("動画で送る", "Send as a video") }
+    var send: String { pick("友だちに送る", "Send to a friend") }
+    var sendFilm: String { pick("動画にする", "Make a video") }
     var makingFilm: String { pick("動画を作っています…", "Making your video…") }
-    var filmHelp: String { pick("線が動く動画だよ。答えは入らないよ。", "Your line, drawn on video. The answer stays hidden.") }
     var filmQuestion: String { pick("この線、なんだ？", "What is this line?") }
     func letters(_ count: Int) -> String { pick("\(count)文字", "\(count) letters") }
     var redo: String { pick("描きなおす", "Draw again") }
-    var leak: String { pick("ニックネームに答えが入っているよ。このまま送るなら、もう一度押してね", "Your nickname contains the answer. Tap again to send it anyway.") }
     var again: String { pick("もう一回見る", "Watch again") }
     var giveUp: String { pick("ギブアップ", "Give up") }
-    var sampleLine: String { pick("サンプルの線", "Sample line") }
+    var sampleLine: String { pick("練習", "Practice") }
     var friend: String { pick("友だち", "Friend") }
     var me: String { pick("自分", "Me") }
     var wrong: String { pick("ちがうみたい！", "Not quite!") }
@@ -56,8 +74,6 @@ enum Language: String, Codable {
     var drawingLabel: String { pick("一筆書きの絵", "One-line drawing") }
 
     func seconds(_ value: Double) -> String { String(format: "%.1f", value) + pick("秒", "s") }
-    func drawTitle(_ word: String) -> String { pick("「\(word)」を一筆で", "Draw \(word) in one line") }
-    func quoted(_ word: String) -> String { pick("「\(word)」", word) }
     func from(_ name: String) -> String { pick("\(name)の線", "\(name)'s line") }
     func reply(to name: String) -> String { pick("\(name)に描いて返す", "Draw back to \(name)") }
     func correct(_ time: String) -> String { pick("正解！ \(time)", "Correct! \(time)") }

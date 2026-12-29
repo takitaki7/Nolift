@@ -16,6 +16,8 @@ final class Store {
         var name = ""
         var language: Language?
         var records: [Record] = []
+        // 前の版の保存にはないので、必ず省略できる形にする
+        var welcomed: Bool?
     }
 
     private static let key = "nolift.v1"
@@ -40,6 +42,10 @@ final class Store {
         set { saved.language = newValue }
     }
     var records: [Record] { saved.records }
+    var welcomed: Bool {
+        get { saved.welcomed ?? !saved.records.isEmpty }
+        set { saved.welcomed = newValue }
+    }
 
     func add(_ record: Record) {
         saved.records = Array(([record] + saved.records.filter { $0.code != record.code }).prefix(60))

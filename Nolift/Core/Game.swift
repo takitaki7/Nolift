@@ -3,7 +3,6 @@ import Observation
 
 enum Screen: Hashable {
     case home
-    case pick(previous: Drawing?)
     case draw(word: Int, previous: Drawing?)
     case send(Drawing, previous: Drawing?, saved: Bool)
     case guess(Drawing, code: String?)
@@ -12,10 +11,12 @@ enum Screen: Hashable {
 
 @Observable
 final class Game {
+    enum Tab: Hashable { case draw, guess, album }
+
     let store: Store
+    var tab: Tab = .draw
     var screen: Screen = .home
     var notice = ""
-    private var nextSample = 0
 
     init(store: Store) { self.store = store }
 
@@ -42,6 +43,7 @@ final class Game {
             return false
         }
         notice = ""
+        store.welcomed = true
         if let record = store.record(for: code) { show(record) } else { screen = .guess(drawing, code: code) }
         return true
     }
@@ -53,11 +55,7 @@ final class Game {
             : .result(drawing, solved: record.solved, time: record.time)
     }
 
-    func playSample() {
-        let sample = Samples.all[nextSample % Samples.all.count]
-        nextSample += 1
-        screen = .guess(sample, code: nil)
-    }
+    func play(sample: Drawing) { screen = .guess(sample, code: nil) }
 
     func finishDrawing(_ points: [Point], word: Int, milliseconds: Double, previous: Drawing?) {
         let drawing = Drawing(word: word, points: Line.squeeze(points), milliseconds: milliseconds,
@@ -75,12 +73,13 @@ final class Game {
     /// 返事を描くとき、previousTime に「当てるのにかかった時間」を入れて渡す。
     func reply(to drawing: Drawing, time: Int) {
         guard !drawing.isSample else {
-            screen = .pick(previous: nil)
+            tab = .draw
+            goHome()
             return
         }
         var previous = drawing
         previous.previousTime = time
-        screen = .pick(previous: previous)
+        screen = .draw(word: Words.choices(excluding: [])[1], previous: previous)
     }
 
     func nameLeaksAnswer(_ name: String, word: Int) -> Bool {
