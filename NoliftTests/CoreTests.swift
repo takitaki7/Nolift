@@ -1,212 +1,135 @@
-import AVFoundation
 import XCTest
 @testable import Nolift
 
 final class CoreTests: XCTestCase {
-    private func points(_ text: String) -> [Point] {
-        text.split(separator: " ").map { pair in
-            let v = pair.split(separator: ",").compactMap { Double($0) }
-            return Point(x: v[0], y: v[1])
-        }
-    }
-
-    // MARK: Web版との互換
-
-    func testReadsLinksMadeByTheWebVersion() throws {
-        for g in Golden.all {
-            let (code, d) = try XCTUnwrap(LinkCodec.unpack("見て！ https://nolift.pages.dev/#\(g.code) よろしく"))
-            XCTAssertEqual(code, g.code)
-            XCTAssertEqual(d.word, g.word)
-            XCTAssertEqual(d.points, points(g.points))
-            XCTAssertEqual(d.milliseconds, (g.milliseconds / 100).rounded() * 100)
-            XCTAssertEqual(d.chain, g.chain)
-            XCTAssertEqual(d.previousWord, g.previousWord)
-            XCTAssertEqual(d.previousTime, g.previousTime)
-            XCTAssertEqual(d.name, g.name)
-        }
-    }
-
-    func testMakesExactlyTheSameLinksAsTheWebVersion() {
-        for g in Golden.all {
-            let d = Drawing(word: g.word, points: points(g.points), milliseconds: g.milliseconds, chain: g.chain,
-                            previousWord: g.previousWord, previousTime: g.previousTime, name: g.name)
-            XCTAssertEqual(LinkCodec.pack(d), g.code)
-        }
-    }
-
-    func testSimplifiesLinesTheSameWay() {
-        for g in Golden.all { XCTAssertEqual(Line.squeeze(points(g.raw)), points(g.points)) }
-    }
-
-    func testSamplesMatch() {
-        XCTAssertEqual(Samples.all.count, Golden.samples.count)
-        for (mine, web) in zip(Samples.all, Golden.samples) {
-            XCTAssertEqual(mine.word, web.word)
-            XCTAssertEqual(mine.points, points(web.points))
-        }
-    }
-
-    // MARK: 壊れたリンク
-
-    func testEveryOneCharacterChangeIsRejected() {
-        let code = Golden.all[2].code
-        let characters = Array(code)
-        for i in 2..<characters.count {
-            var broken = characters
-            broken[i] = characters[i] == "A" ? "B" : "A"
-            XCTAssertNil(LinkCodec.unpack(String(broken)), "\(i)文字目")
-        }
-    }
-
-    func testGarbageNeverCrashes() {
-        let letters = Array("0123456789abcXYZ")
-        for _ in 0..<5000 {
-            let body = String((0..<Int.random(in: 0...400)).map { _ in letters.randomElement()! })
-            _ = LinkCodec.unpack("s-" + body)
-        }
-        XCTAssertNil(LinkCodec.unpack(""))
-        XCTAssertNil(LinkCodec.unpack("https://nolift.pages.dev/"))
-    }
-
-    func testLongNamesAreCutWithoutBreakingEmoji() {
-        let name = LinkCodec.fit(String(repeating: "あ", count: 39) + "🍜")
-        XCTAssertEqual(name, String(repeating: "あ", count: 39))
-        XCTAssertLessThanOrEqual(LinkCodec.fit(String(repeating: "🍣", count: 60)).utf16.count, 40)
-    }
-
-    // MARK: お題とタイル
-
-    func testWords() {
-        XCTAssertEqual(Words.all.count, 377)
-        XCTAssertEqual(Set(Words.all.map(\.ja)).count, 377)
-        XCTAssertEqual(Set(Words.all.map(\.en)).count, 377)
-        for level in 0...2 { XCTAssertGreaterThan(Words.all.filter { $0.level == level }.count, 50) }
-    }
-
-    func testTilesAlwaysHoldTheAnswerAndNeverSpellIt() {
-        for word in Words.all.flatMap({ [$0.ja, $0.en] }) {
-            for _ in 0..<5 {
-                var tiles = Words.tiles(for: word)
-                XCTAssertFalse(tiles.joined().contains(word), word)
-                XCTAssertEqual(tiles.count, word.count > 7 ? 15 : 10)
-                for letter in word.map({ String($0) }) {
-                    guard let i = tiles.firstIndex(of: letter) else { return XCTFail("\(word) に \(letter) がない") }
-                    tiles.remove(at: i)
+    /// デモ（JavaScript）と同じコースで、同じ動きをさせたら同じ結果になる
+    func testSameCourseAsTheDemo() {
+        XCTAssertEqual(stageTable.count, 50)
+        for n in 1...50 {
+            let run = Run(stage: n, height: 844), want = golden[n - 1]
+            XCTAssertEqual(run.rows.count, want.rows, "ステージ\(n)")
+            let sum = run.rows.reduce(0.0) { total, r in
+                switch r.kind {
+                case .spin: return total + r.y + r.x + r.length + r.speed + r.phase
+                case .move: return total + r.y + r.x + r.gap + r.amp + r.speed + r.phase
+                case .blocks: return total + r.y + r.x + r.gap + r.left + r.right
+                case .gate, .tunnel: return total + r.y + r.x + r.gap
                 }
+            }
+            XCTAssertEqual(sum, want.sum, accuracy: 0.001, "ステージ\(n)")
+            XCTAssertEqual(run.goal, want.goal, accuracy: 0.001)
+            XCTAssertEqual(run.dots.count, 3)
+            XCTAssertEqual(run.dots.reduce(0) { $0 + $1.x + $1.y }, want.dots, accuracy: 0.001, "ステージ\(n)の丸")
+            let steps = play(run)
+            XCTAssertEqual(steps, want.steps, "ステージ\(n)")
+            XCTAssertTrue(run.isClear, "ステージ\(n)が通れない")
+            XCTAssertEqual(run.x, want.x, accuracy: 0.01)
+            XCTAssertEqual(run.got, want.got)
+            XCTAssertEqual(run.near, want.near)
+        }
+    }
+
+    @discardableResult
+    private func play(_ run: Run) -> Int {
+        var n = 0
+        while !run.isHit && !run.isClear && n < 6000 {
+            run.step(1.0 / 60, x: run.x + (run.safeX() - run.x) * 0.16, top: run.height * 0.62)
+            n += 1
+        }
+        return n
+    }
+
+    /// 画面の大きさや、なめらかさ（1秒のコマ数）が違っても、同じコースで通れる
+    func testOtherPhones() {
+        for n in [1, 15, 25, 35, 50] {
+            for (height, fps) in [(693.0, 60.0), (932.0, 120.0)] {
+                let run = Run(stage: n, height: height)
+                XCTAssertEqual(run.goal, golden[n - 1].goal, accuracy: 0.001)
+                var count = 0
+                while !run.isHit && !run.isClear && count < 20_000 {
+                    run.step(1 / fps, x: run.x + (run.safeX() - run.x) * min(1, 10 / fps), top: height * 0.62)
+                    count += 1
+                }
+                XCTAssertTrue(run.isClear, "ステージ\(n) 高さ\(height)")
             }
         }
     }
 
-    func testDailyWordMatchesTheWebVersion() {
-        var tokyo = Calendar(identifier: .gregorian)
-        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        // Web版：floor(UTC(年,月,日) / 1日) * 37 % 377
-        let date = tokyo.date(from: DateComponents(year: 2027, month: 1, day: 8, hour: 0, minute: 5))!
-        XCTAssertEqual(Words.daily(on: date, calendar: tokyo), 20_826 * 37 % 377)
-        let newYear = [(12, 31, "カウントダウン"), (1, 1, "はつひので"), (1, 2, "はつゆめ"), (1, 3, "おみくじ"),
-                       (1, 4, "たこあげ"), (1, 5, "ししまい"), (1, 6, "かがみもち"), (1, 7, "こま")]
-        for (month, day, word) in newYear {
-            let date = tokyo.date(from: DateComponents(year: 2027, month: month, day: day, hour: 12))!
-            XCTAssertEqual(Words.all[Words.daily(on: date, calendar: tokyo)].ja, word)
+    func testHitsWall() {
+        let run = Run(stage: 1, height: 844)
+        for _ in 0..<2000 where !run.isHit { run.step(1.0 / 60, x: 8, top: 520) }
+        XCTAssertTrue(run.isHit)
+        XCTAssertFalse(run.isClear)
+    }
+
+    func testProgress() throws {
+        var p = Progress()
+        for _ in 0..<7 { p.miss(after: 2) }
+        XCTAssertEqual(p.slow, 1)
+        p.miss(after: 2)
+        XCTAssertEqual(p.slow, 0.9)
+        p.settings.assist = false
+        XCTAssertEqual(p.slow, 1)
+        p.settings.assist = true
+        for n in 1...50 {
+            let run = Run(stage: n, height: 844)
+            play(run)
+            XCTAssertEqual(p.clear(run, after: 10), n == 50, "全クリアは最後の1回だけ")
+            XCTAssertEqual(p.stage, n == 50 ? 50 : n + 1)
+            let line = try XCTUnwrap(p.cleared[n]?.line)
+            XCTAssertEqual(line.first?[1], 0)
+            XCTAssertEqual(Double(line.last?[1] ?? 0), 1000, accuracy: 12)
+            XCTAssertLessThan(line.count, 150)
         }
-        XCTAssertEqual(Set(Words.choices(excluding: [])).count, 4)
+        XCTAssertEqual(p.misses, 8)
+        XCTAssertEqual(p.finished, 516)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "nolift.test"))
+        defaults.removePersistentDomain(forName: "nolift.test")
+        let store = ProgressStore(defaults)
+        XCTAssertEqual(store.load(), Progress())
+        store.save(p)
+        XCTAssertEqual(ProgressStore(defaults).load(), p)
+        p.settings.sensitivity = 1.5
+        p.reset()
+        XCTAssertTrue(p.cleared.isEmpty)
+        XCTAssertEqual(p.settings.sensitivity, 1.5, "設定は残す")
     }
 
-    // MARK: 遊びの流れ
-
-    private func freshGame() -> Game {
-        let name = "test." + UUID().uuidString
-        return Game(store: Store(defaults: UserDefaults(suiteName: name)!))
+    func testBrokenSaveStartsOver() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "nolift.broken"))
+        defaults.set(Data("こわれた".utf8), forKey: "nolift.stages.v1")
+        XCTAssertEqual(ProgressStore(defaults).load().stage, 1)
     }
 
-    func testWholeRound() throws {
-        let yui = freshGame()
-        let ken = freshGame()
-        yui.finishDrawing([Point(x: 10, y: 10), Point(x: 300, y: 200), Point(x: 100, y: 400)], word: 5, milliseconds: 4000, previous: nil)
-        guard case .send(let first, _, false) = yui.screen else { return XCTFail("送る画面にならない") }
-        let url = yui.link(for: first, name: "ゆい")
-
-        XCTAssertTrue(ken.open(url.absoluteString))
-        guard case .guess(let received, let code) = ken.screen else { return XCTFail("クイズが始まらない") }
-        XCTAssertEqual(received.name, "ゆい")
-        ken.finishGuess(received, code: code, solved: true, seconds: 4.23)
-        guard case .result(let solved, true, let time) = ken.screen else { return XCTFail("正解にならない") }
-        XCTAssertEqual(time, 42)
-
-        ken.reply(to: solved, time: time)
-        guard case .draw(_, let previous?) = ken.screen else { return XCTFail("つづきを描けない") }
-        ken.finishDrawing([previous.points.last!, Point(x: 400, y: 50)], word: 7, milliseconds: 3000, previous: previous)
-        guard case .send(let second, _, _) = ken.screen else { return XCTFail("返事を送れない") }
-        let back = try XCTUnwrap(LinkCodec.unpack(ken.link(for: second, name: "けん").absoluteString)).drawing
-        XCTAssertEqual(back.points.first, first.points.last, "線がつながっていない")
-        XCTAssertEqual(back.previousWord, 5)
-        XCTAssertEqual(back.previousTime, 42)
-        XCTAssertEqual(ken.store.records.count, 2)
-    }
-
-    func testOwnLinkDoesNotBecomeAQuiz() {
-        let game = freshGame()
-        let url = game.link(for: Samples.all[0], name: "")
-        game.open(url.absoluteString)
-        guard case .send(_, _, true) = game.screen else { return XCTFail("自分の絵がクイズになった") }
-    }
-
-    func testAnswerInNicknameIsNoticed() {
-        let game = freshGame()
-        XCTAssertTrue(game.nameLeaksAnswer("ﾄﾞﾗｲﾔｰ", word: 70))
-        XCTAssertTrue(game.nameLeaksAnswer("dry er", word: 70))
-        XCTAssertFalse(game.nameLeaksAnswer("ゆい", word: 70))
-    }
-
-    func testRecordsSurviveRelaunch() {
-        let defaults = UserDefaults(suiteName: "test." + UUID().uuidString)!
-        let store = Store(defaults: defaults)
-        store.name = "ゆい"
-        store.add(Record(code: Golden.all[0].code, isMine: true))
-        let reopened = Store(defaults: defaults)
-        XCTAssertEqual(reopened.name, "ゆい")
-        XCTAssertEqual(reopened.records.count, 1)
-    }
-
-    func testBrokenLinkShowsANotice() {
-        let game = freshGame()
-        XCTAssertFalse(game.open("https://nolift.pages.dev/#s-abc"))
-        XCTAssertFalse(game.notice.isEmpty)
-        game.open("https://nolift.pages.dev/")
-        XCTAssertTrue(game.notice.isEmpty)
-    }
-
-    func testFilmIsAPlayableVideo() async throws {
-        for (name, language, drawing) in [("film-ja", Language.ja, Samples.all[1]), ("film-en", Language.en, Samples.all[2])] {
-            let count = Words.text(drawing.word, language).count
-            let url = try await Film.make(points: drawing.points, milliseconds: drawing.milliseconds, letters: count, language: language)
-            let asset = AVURLAsset(url: url)
-            let track = try await asset.loadTracks(withMediaType: .video).first
-            let size = try await XCTUnwrap(track).load(.naturalSize)
-            XCTAssertEqual(size, Film.size)
-            let seconds = try await asset.load(.duration).seconds
-            XCTAssertEqual(seconds, 6.3, accuracy: 0.05)
-            let file = XCTAttachment(contentsOfFile: url)
-            file.name = name + ".mp4"
-            file.lifetime = .keepAlways
-            add(file)
-            Film.remove(url)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    func testLanguages() {
+        XCTAssertEqual(Set(Texts.codes), Set(Texts.table.keys))
+        let keys = Set(Texts.table["ja"]!.keys)
+        for code in Texts.codes { XCTAssertEqual(Set(Texts.table[code]!.keys), keys, code) }
+        for (device, want) in [("ja-JP", "ja"), ("en-GB", "en"), ("ko-KR", "ko"), ("zh-Hans-CN", "zh-Hans"), ("zh-Hant-TW", "zh-Hant"),
+                               ("zh-HK", "zh-Hant"), ("es-MX", "es"), ("fr-CA", "fr"), ("de-AT", "de"), ("pt-BR", "pt"), ("it-IT", "en")] {
+            XCTAssertEqual(Texts.pick([device]), want, device)
         }
+        XCTAssertEqual(Texts.pick(["it-IT", "fr-FR"]), "fr")
+        XCTAssertEqual(Texts(setting: "ko", preferred: ["ja-JP"]).code, "ko")
+        XCTAssertEqual(Texts(setting: "ja")("miss", ["n": 3, "m": 5]), "ステージ 3 ・ ミス 5回")
+        XCTAssertEqual(Texts(setting: "ja").duration(5400), "1時間30分")
     }
 
-    func testFilmTiming() {
-        XCTAssertEqual(Film.Timing(milliseconds: 100).line, 1.6)
-        XCTAssertEqual(Film.Timing(milliseconds: 12_000).line, 4)
-        let timing = Film.Timing(milliseconds: 2000)
-        XCTAssertEqual(timing.fraction(at: 0), 0)
-        XCTAssertEqual(timing.fraction(at: 1.5), 0.5, accuracy: 0.001)
-        XCTAssertEqual(timing.fraction(at: 4), 1)
-    }
-
-    func testFilmedLineIsRemembered() {
-        let game = freshGame()
-        game.remember(Samples.all[0])
-        XCTAssertEqual(game.store.records.count, 1)
+    @MainActor
+    func testTouchFlow() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "nolift.flow"))
+        defaults.removePersistentDomain(forName: "nolift.flow")
+        let game = Game(store: ProgressStore(defaults))
+        game.settings.sound = false
+        game.settings.sensitivity = 1.5
+        XCTAssertTrue(game.touchDown(Spot(x: 235, y: 700), lift: 78))
+        XCTAssertEqual(game.mode, .playing)
+        XCTAssertEqual(game.run.x, 255, accuracy: 0.001, "感度1.5倍")
+        XCTAssertEqual(game.run.top, 622, accuracy: 0.001, "線は指の少し上")
+        XCTAssertFalse(game.touchDown(Spot(x: 100, y: 700), lift: 78), "2本目の指では始まらない")
+        game.touchUp()
+        XCTAssertEqual(game.mode, .ending)
+        XCTAssertEqual(game.progress.misses, 1)
+        XCTAssertTrue(game.result.lifted)
     }
 }

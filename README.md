@@ -1,14 +1,22 @@
 # Nolift for iOS
 
-指を離したら終わりの、一筆書きお絵かきクイズ。Web版（https://nolift.pages.dev）と同じリンクで遊べます。
+指をはなしたら、終わり。1本の線で壁をよけて進む、全50ステージのゲームです。
 
-- SwiftUI / iOS 17以上。iOS 26ではLiquid Glassになります。
-- サーバーなし。集める情報もありません。記録は端末の中だけに残ります。
+- SwiftUI / iOS 17以上。白黒。9つの言語。
+- 記録は端末の中だけ。ランキングだけGame Centerを使います（`app.nolift.stages`：クリア数、`app.nolift.time`：全クリアまでの秒数）。
 - `project.yml` からXcodeGenでプロジェクトを作ります。
 
-## 自動テスト（Build and test）
+## コース
 
-`main` に入るたびにクラウドのMacで動きます。Web版との互換、壊れたリンク、描く→送る→当てる→返すの通し操作を確かめ、各画面の写真を成果物 `result` に残します。
+`tools/course/` に元のルール（JavaScript）と、人間役に遊ばせて難しさを決めるプログラムがあります。
+
+- `node tools/course/tune.mjs`：コースを選びなおす（`stages.json`）
+- `node tools/course/golden.mjs`：答え合わせ用の結果を作る
+- `node tools/course/gen.mjs`：Swiftのファイルにする。言葉は `lang.json` を直してからこれを動かす
+
+## 自動テスト
+
+`main` に入るたびにクラウドのMacで動き、元のルールとSwift版の結果が50ステージとも同じかを確かめます。
 
 ## TestFlightに送る（Expo）
 
@@ -33,5 +41,3 @@ Actions → TestFlight → Run workflow。次のSecretsが必要です。
 | `ASC_KEY_ID` | キーID |
 | `ASC_ISSUER_ID` | Issuer ID |
 | `APPLE_TEAM_ID` | チームID |
-
-お題を足すときは、Web版の末尾に足してから `Words.swift` にも同じ順で足します。途中に入れると、古いリンクの答えが変わります。

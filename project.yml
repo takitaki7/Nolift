@@ -1,7 +1,7 @@
 name: Nolift
 options:
   bundleIdPrefix: app.nolift
-  developmentLanguage: ja
+  developmentLanguage: en
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -23,18 +23,20 @@ targets:
         CFBundleDisplayName: Nolift
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleLocalizations: [ja, en]
+        CFBundleLocalizations: [en, ja, ko, zh-Hans, zh-Hant, es, fr, de, pt-BR]
+        CADisableMinimumFrameDurationOnPhone: true
+        LSApplicationCategoryType: public.app-category.games
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        NSPhotoLibraryAddUsageDescription: 作った動画を写真に保存するために使います。 / Used to save the video you made to Photos.
         UILaunchScreen:
           UIColorName: LaunchBlack
+        UIStatusBarHidden: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
     entitlements:
       path: Nolift/Nolift.entitlements
       properties:
-        com.apple.developer.associated-domains: ["applinks:nolift.pages.dev"]
+        com.apple.developer.game-center: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nolift.ios

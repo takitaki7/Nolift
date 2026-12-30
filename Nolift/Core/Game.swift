@@ -1,105 +1,206 @@
 import Foundation
 import Observation
+import UIKit
 
-enum Screen: Hashable {
-    case home
-    case draw(word: Int, previous: Drawing?)
-    case send(Drawing, previous: Drawing?, saved: Bool)
-    case guess(Drawing, code: String?)
-    case result(Drawing, solved: Bool, time: Int)
-}
-
+/// ゲーム全体の流れ。指の動きを受けとり、1回の挑戦（Run）を進める。
+@MainActor
 @Observable
 final class Game {
-    enum Tab: Hashable { case draw, guess, album }
-
-    let store: Store
-    var tab: Tab = .draw
-    var screen: Screen = .home
-    var notice = ""
-
-    init(store: Store) { self.store = store }
-
-    var language: Language {
-        get { store.language }
-        set { store.language = newValue }
+    enum Mode: Equatable { case title, playing, ending, over, clear }
+    struct Result: Equatable {
+        var stage = 1
+        var lifted = false
+        var left = 100
+        var misses = 0
+        var slowed = false
+        var dots = 0
+        var line: [[Int]] = []
     }
 
-    func text(_ word: Int) -> String { Words.text(word, language) }
+    private(set) var mode: Mode = .title
+    private(set) var result = Result()
+    private(set) var progress: Progress
+    var showsFinale = false
 
-    func goHome() {
-        notice = ""
-        screen = .home
+    @ObservationIgnored private(set) var run: Run
+    @ObservationIgnored private(set) var trace: [Spot] = []
+    @ObservationIgnored private(set) var marks: [Spot] = []
+    @ObservationIgnored private(set) var endedAt = -10.0
+    @ObservationIgnored let sound = Sound()
+    @ObservationIgnored let haptics = Haptics()
+    @ObservationIgnored let ranking = Ranking()
+    @ObservationIgnored private let store: ProgressStore
+    @ObservationIgnored private var height = 844.0
+    @ObservationIgnored private var startedAt = 0.0
+    @ObservationIgnored private var finger = Spot(x: 195, y: 520)
+    /// 自動テスト用：指を置いているあいだ、線を安全な所へ動かす
+    @ObservationIgnored var autopilot = false
+
+    init(store: ProgressStore) {
+        self.store = store
+        let saved = store.load()
+        progress = saved
+        run = Run(stage: saved.stage, height: 844)
+        apply()
     }
 
-    /// 届いたリンク（文章ごとでもよい）を開く。
-    @discardableResult
-    func open(_ text: String) -> Bool {
-        guard let (code, drawing) = LinkCodec.unpack(text) else {
-            // ホームのリンクだけを開いたときは、何も言わずホームへ
-            screen = .home
-            let isPlainHome = text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(LinkCodec.home.absoluteString) && !text.contains("s-")
-            notice = isPlainHome ? "" : language.broken
-            return false
+    var t: Texts { Texts(setting: progress.settings.language) }
+    var isCalm: Bool { progress.settings.calm ?? UIAccessibility.isReduceMotionEnabled }
+    var isInverted: Bool { run.stage % 10 == 0 }
+    private var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    var settings: Settings {
+        get { progress.settings }
+        set {
+            progress.settings = newValue
+            apply()
+            store.save(progress)
         }
-        notice = ""
-        store.welcomed = true
-        if let record = store.record(for: code) { show(record) } else { screen = .guess(drawing, code: code) }
+    }
+
+    private func apply() {
+        sound.isOn = progress.settings.sound
+        haptics.level = progress.settings.haptics
+    }
+
+    /// 画面の縦の長さ（横を390とした時）
+    func resize(_ value: Double) {
+        guard abs(value - height) > 0.5 else { return }
+        height = value
+        if mode == .title { demo() }
+    }
+
+    private func demo() { run = Run(stage: progress.stage, height: height) }
+
+    // MARK: 指
+
+    /// p は横を390とした時の位置。lift は指と線のあいだ
+    private func aim(_ p: Spot, lift: Double) {
+        let middle = Run.width / 2
+        finger = Spot(x: clamp(middle + (p.x - middle) * progress.settings.sensitivity, 8, Run.width - 8),
+                      y: clamp(p.y - lift, height * 0.2, height - 24))
+    }
+
+    func touchDown(_ p: Spot, lift: Double) -> Bool {
+        let wait = mode == .clear ? 0.8 : mode == .over ? 0.55 : 0
+        guard mode == .title || mode == .over || mode == .clear, !showsFinale, now - endedAt > wait else { return false }
+        aim(p, lift: lift)
+        run = Run(stage: progress.stage, height: height, slow: progress.slow)
+        run.x = finger.x
+        run.top = finger.y
+        startedAt = now
+        mode = .playing
+        sound.prepare()
+        sound.begin()
+        haptics.begin()
         return true
     }
 
-    func show(_ record: Record) {
-        guard let (_, drawing) = LinkCodec.unpack(record.code) else { return }
-        screen = record.isMine
-            ? .send(drawing, previous: nil, saved: true)
-            : .result(drawing, solved: record.solved, time: record.time)
-    }
+    func touchMove(_ p: Spot, lift: Double) { if mode == .playing { aim(p, lift: lift) } }
+    func touchUp() { if mode == .playing { fail(lifted: true) } }
 
-    func play(sample: Drawing) { screen = .guess(sample, code: nil) }
+    // MARK: 1コマ
 
-    func finishDrawing(_ points: [Point], word: Int, milliseconds: Double, previous: Drawing?) {
-        let drawing = Drawing(word: word, points: Line.squeeze(points), milliseconds: milliseconds,
-                              chain: (previous?.chain ?? 0) + 1, previousWord: previous?.word,
-                              previousTime: previous?.previousTime ?? 0, name: store.name)
-        screen = .send(drawing, previous: previous, saved: false)
-    }
-
-    func finishGuess(_ drawing: Drawing, code: String?, solved: Bool, seconds: Double) {
-        let time = solved ? min(max(Int((seconds * 10).rounded()), 1), 3800) : Drawing.gaveUp
-        if let code { store.add(Record(code: code, isMine: false, solved: solved, time: time)) }
-        screen = .result(drawing, solved: solved, time: time)
-    }
-
-    /// 返事を描くとき、previousTime に「当てるのにかかった時間」を入れて渡す。
-    func reply(to drawing: Drawing, time: Int) {
-        guard !drawing.isSample else {
-            tab = .draw
-            goHome()
-            return
+    /// 進めて、このコマで起きたことを返す
+    func tick(_ dt: Double) -> [Run.Event] {
+        switch mode {
+        case .title:
+            run.step(dt, x: run.x + clamp((run.safeX() - run.x) * min(1, dt * 10), -900 * dt, 900 * dt), top: height * 0.62)
+            if run.isHit || run.isClear { demo() }
+            return []
+        case .playing:
+            if autopilot { finger.x = run.x + (run.safeX() - run.x) * min(1, dt * 10) }
+            run.step(dt, x: finger.x, top: finger.y)
+            for event in run.events {
+                switch event {
+                case .pass(let n):
+                    sound.pass(n)
+                    haptics.pass()
+                case .near:
+                    sound.near()
+                    haptics.near()
+                case .dot:
+                    sound.dot()
+                    haptics.dot()
+                }
+            }
+            let events = run.events
+            if run.isHit { fail(lifted: false) } else if run.isClear { win() }
+            return events
+        case .ending, .over, .clear:
+            return []
         }
-        var previous = drawing
-        previous.previousTime = time
-        screen = .draw(word: Words.choices(excluding: [])[1], previous: previous)
     }
 
-    func nameLeaksAnswer(_ name: String, word: Int) -> Bool {
-        func flat(_ s: String) -> String {
-            s.precomposedStringWithCompatibilityMapping.lowercased().filter { !$0.isWhitespace }
+    private func fail(lifted: Bool) {
+        endedAt = now
+        progress.miss(after: endedAt - startedAt)
+        store.save(progress)
+        marks = Array((marks + [run.tip]).suffix(10))
+        trace = run.line
+        sound.hit()
+        haptics.miss()
+        mode = .ending
+        result = Result(stage: run.stage, lifted: lifted, left: max(1, Int(((1 - run.progress) * 100).rounded())),
+                        misses: progress.streak[run.stage] ?? 0, slowed: progress.slow < 1)
+        settle(.over, after: 0.4)
+    }
+
+    private func win() {
+        endedAt = now
+        let first = progress.clear(run, after: endedAt - startedAt)
+        store.save(progress)
+        ranking.submit(progress)
+        sound.clear()
+        haptics.clear()
+        marks = []
+        trace = []
+        mode = .ending
+        result = Result(stage: run.stage, dots: run.got, line: progress.cleared[run.stage]?.line ?? [])
+        settle(.clear, after: isCalm ? 0.06 : 0.43, finale: first)
+    }
+
+    private func settle(_ next: Mode, after seconds: Double, finale: Bool = false) {
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard mode == .ending else { return }
+            mode = next
+            guard finale else { return }
+            showsFinale = true
         }
-        let w = Words.all[word]
-        return flat(name).contains(flat(w.ja)) || flat(name).contains(flat(w.en))
     }
 
-    /// 動画で送った線も「これまでの線」に残す。
-    func remember(_ drawing: Drawing) { _ = link(for: drawing, name: store.name) }
+    // MARK: 一覧と設定
 
-    /// 送るリンクを作って記録する。
-    func link(for drawing: Drawing, name: String) -> URL {
-        var out = drawing
-        out.name = LinkCodec.fit(name)
-        store.name = out.name
-        let code = LinkCodec.pack(out)
-        store.add(Record(code: code, isMine: true))
-        return LinkCodec.url(for: code)
+    func goTitle() {
+        guard mode != .playing, mode != .ending else { return }
+        marks = []
+        trace = []
+        demo()
+        mode = .title
+    }
+
+    func choose(_ stage: Int) {
+        guard progress.cleared[stage] != nil || stage == progress.frontier else { return }
+        progress.stage = stage
+        store.save(progress)
+        goTitle()
+    }
+
+    func reset() {
+        progress.reset()
+        store.save(progress)
+        goTitle()
+    }
+
+    /// 自動テスト用：最後の手前まで進んだことにする
+    func fillForTest() {
+        for n in 1..<Run.last {
+            let run = Run(stage: n, height: 844)
+            while !run.isClear && !run.isHit { run.step(1.0 / 60, x: run.x + (run.safeX() - run.x) * 0.16, top: 844 * 0.62) }
+            _ = progress.clear(run, after: 40)
+        }
+        progress.stage = Run.last
+        goTitle()
     }
 }

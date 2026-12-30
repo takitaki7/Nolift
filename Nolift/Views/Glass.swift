@@ -80,10 +80,3 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-enum Haptics {
-    static func start() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func lift() { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
-    static func tap() { UISelectionFeedbackGenerator().selectionChanged() }
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-    static func failure() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
-}

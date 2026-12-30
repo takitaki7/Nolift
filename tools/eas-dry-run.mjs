@@ -10,6 +10,6 @@ const file = path.join(root, 'ios', settings.INFOPLIST_FILE.replace(/"/g, '')), 
 Object.assign(info, { CFBundleVersion: '7', CFBundleShortVersionString: '1.0.0' });
 fs.writeFileSync(file, plist.default.build(info));
 const entitlements = IOSConfig.Entitlements.getEntitlementsPath(root, { targetName, buildConfiguration });
-if (!entitlements || !fs.readFileSync(entitlements, 'utf8').includes('applinks:nolift.pages.dev')) throw new Error('entitlementsが見つからない');
+if (!entitlements || !fs.readFileSync(entitlements, 'utf8').includes('com.apple.developer.game-center')) throw new Error('entitlementsが見つからない');
 if (await IOSConfig.BuildScheme.getApplicationTargetNameForSchemeAsync(root, 'Nolift') !== 'Nolift') throw new Error('schemeが違う');
 console.log(settings);
