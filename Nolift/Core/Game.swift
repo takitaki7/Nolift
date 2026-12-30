@@ -197,8 +197,12 @@ final class Game {
     func fillForTest() {
         for n in 1..<Run.last {
             let run = Run(stage: n, height: 844)
-            while !run.isClear && !run.isHit { run.step(1.0 / 60, x: run.x + (run.safeX() - run.x) * 0.16, top: 844 * 0.62) }
-            _ = progress.clear(run, after: 40)
+            let line = [[195, 0]] + run.rows.flatMap { row -> [[Int]] in
+                let y = row.y / run.goal * 1000
+                return [[Int(row.x), Int(y - 12)], [Int(row.x), Int(y + 12)]]
+            }
+            progress.cleared[n] = Cleared(dots: n % 4, line: line)
+            progress.seconds += 80
         }
         progress.stage = Run.last
         goTitle()

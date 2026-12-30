@@ -67,7 +67,7 @@ final class GameView: UIView {
         super.didMoveToWindow()
         if window == nil { return stop() }
         guard link == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -115,7 +115,7 @@ final class GameView: UIView {
 
     // MARK: 1コマ
 
-    @objc private func frame(_ link: CADisplayLink) {
+    @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp, dt = min(max(now - lastTime, 0), 0.034)
         lastTime = now
         let before = game.mode
