@@ -59,7 +59,7 @@ final class Game {
     }
 
     private func apply() {
-        sound.isOn = progress.settings.sound
+        sound.set(on: progress.settings.sound)
         haptics.level = progress.settings.haptics
     }
 

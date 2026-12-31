@@ -2,9 +2,11 @@ import AVFoundation
 import UIKit
 
 /// 効果音。その場で作った短い音を鳴らす。消音スイッチに従い、ほかの音楽は止めない。
-@MainActor
-final class Sound {
-    var isOn = true
+/// 準備に時間がかかることがあるので、画面の動きを止めないよう、すべて専用の列で動かす。
+final class Sound: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "nolift.sound", qos: .userInteractive)
+    private var on = true
+    private var triedAt = -100.0
     private let engine = AVAudioEngine()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
     private var players: [AVAudioPlayerNode] = []
@@ -12,8 +14,14 @@ final class Sound {
     private var cache: [String: AVAudioPCMBuffer] = [:]
     private var ready = false
 
-    func prepare() {
-        guard isOn, !engine.isRunning else { return }
+    func set(on value: Bool) { queue.async { self.on = value } }
+    func prepare() { queue.async { self.start() } }
+
+    private func start() {
+        // うまく始まらない時に、鳴らすたびに待たないようにする
+        let now = ProcessInfo.processInfo.systemUptime
+        guard on, !engine.isRunning, now - triedAt > 2 else { return }
+        triedAt = now
         if !ready {
             try? AVAudioSession.sharedInstance().setCategory(.ambient)
             for _ in 0..<8 {
@@ -40,9 +48,15 @@ final class Sound {
     func clear() { for (i, s) in [0, 4, 7, 12].enumerated() { tone(392 * pow(2, Double(s) / 12), nil, 0.35, 0.14, delay: Double(i) * 0.08) } }
 
     private func tone(_ from: Double, _ to: Double?, _ duration: Double, _ volume: Double, delay: Double = 0) {
-        guard isOn else { return }
-        prepare()
-        guard engine.isRunning, let buffer = buffer(from, to ?? from, duration, volume, delay) else { return }
+        let asked = ProcessInfo.processInfo.systemUptime
+        queue.async { self.play(from, to, duration, volume, delay, asked) }
+    }
+
+    private func play(_ from: Double, _ to: Double?, _ duration: Double, _ volume: Double, _ delay: Double, _ asked: Double) {
+        guard on else { return }
+        start()
+        // 遅れてしまった音は、まとめて鳴らさずに捨てる
+        guard engine.isRunning, ProcessInfo.processInfo.systemUptime - asked < 0.25, let buffer = buffer(from, to ?? from, duration, volume, delay) else { return }
         turn = (turn + 1) % players.count
         let player = players[turn]
         player.scheduleBuffer(buffer, at: nil, options: .interrupts)

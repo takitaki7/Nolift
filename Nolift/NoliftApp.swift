@@ -11,7 +11,7 @@ struct NoliftApp: App {
                 .environment(game)
                 .preferredColorScheme(.dark)
                 .tint(.white)
-                .onChange(of: phase) { _, now in if now != .active { game.touchUp() } }
+                .onChange(of: phase) { _, now in if now == .active { game.sound.prepare() } else { game.touchUp() } }
         }
     }
 
