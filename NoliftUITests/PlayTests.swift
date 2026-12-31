@@ -90,7 +90,7 @@ final class PlayTests: XCTestCase {
         app.buttons["close"].tap()
         sleep(1)
         photo("8-title-en")
-        hold(app, 40)
+        hold(app, 75)
         XCTAssertTrue(app.staticTexts["finale"].waitForExistence(timeout: 8), "全クリアが出ない")
         sleep(1)
         photo("9-finale")
